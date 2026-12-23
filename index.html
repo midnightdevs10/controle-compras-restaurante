@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Controle de Compras — Novo Pedido</title>
+<style>
+  :root {
+    --bg: #f2f4f3;
+    --card: #ffffff;
+    --ink: #1e2a24;
+    --muted: #6b7a72;
+    --line: #e2e8e4;
+    --accent: #12855b;
+    --accent-ink: #ffffff;
+    --accent-soft: #e7f5ee;
+    --warn: #b3541e;
+    --radius: 14px;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #131a16;
+      --card: #1c251f;
+      --ink: #e8efeb;
+      --muted: #93a69c;
+      --line: #2c3a32;
+      --accent: #1faa6e;
+      --accent-soft: #14322600;
+      --accent-soft: #163526;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: clamp(14px, 3vw, 28px) 16px calc(90px + env(safe-area-inset-bottom));
+  }
+  main { max-width: 720px; margin: 0 auto; }
+  header.topo { margin-bottom: 18px; }
+  h1 { font-size: 1.3rem; margin: 0 0 2px; letter-spacing: -0.2px; }
+  .sub { color: var(--muted); font-size: 0.9rem; }
+  section {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+    margin-bottom: 14px;
+  }
+  h2 {
+    font-size: 0.82rem;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--muted);
+    margin: 0 0 12px;
+    font-weight: 700;
+  }
+  label { display: block; font-size: 0.88rem; font-weight: 600; margin: 10px 0 4px; }
+  label:first-child { margin-top: 0; }
+  input[type="text"], input[type="date"], select, textarea {
+    width: 100%;
+    padding: 9px 10px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--bg);
+    color: var(--ink);
+    font: inherit;
+  }
+  input:focus, select:focus, textarea:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: 0;
+    border-color: transparent;
+  }
+  textarea { resize: vertical; min-height: 64px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .outro-input { margin-top: 8px; }
+  .produtos {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 6px 20px;
+  }
+  .prod { display: flex; gap: 10px; align-items: center; padding: 5px 0; border-bottom: 1px dashed var(--line); }
+  .prod:last-child { border-bottom: none; }
+  .prod .nome { flex: 1; font-size: 0.9rem; }
+  .prod input {
+    width: 74px; text-align: center;
+    border: 1px solid var(--line); border-radius: 8px;
+    background: var(--bg); color: var(--ink); font: inherit; padding: 6px 4px;
+  }
+  .prod input:focus { outline: 2px solid var(--accent); outline-offset: 0; }
+  .prod input::placeholder { color: var(--muted); }
+  .gelobox {
+    margin-top: 10px; padding: 10px 12px;
+    background: var(--accent-soft);
+    border-radius: 10px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .gelobox .nome { flex: 1; font-weight: 600; font-size: 0.92rem; }
+  .gelobox input {
+    width: 74px; text-align: center;
+    border: 1px solid var(--line); border-radius: 8px;
+    background: var(--card); color: var(--ink); font: inherit; padding: 6px 4px;
+  }
+  .preview {
+    font-family: ui-monospace, Consolas, "Cascadia Mono", Menlo, monospace;
+    font-size: 0.82rem;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    word-break: break-word;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin: 0;
+    min-height: 120px;
+  }
+  .acoes {
+    position: fixed;
+    left: 0; right: 0;
+    bottom: 0;
+    background: var(--card);
+    border-top: 1px solid var(--line);
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;
+    z-index: 5;
+  }
+  button {
+    font: inherit; font-weight: 700;
+    border: none; border-radius: 10px;
+    padding: 11px 20px;
+    cursor: pointer;
+  }
+  .btn-principal { background: var(--accent); color: var(--accent-ink); }
+  .btn-principal:active { transform: scale(0.98); }
+  .btn-sec { background: transparent; color: var(--accent); border: 1.5px solid var(--accent); }
+  .toast {
+    position: fixed; bottom: 84px; left: 50%; transform: translateX(-50%) translateY(8px);
+    background: var(--ink); color: var(--bg);
+    padding: 10px 18px; border-radius: 99px; font-weight: 600; font-size: 0.9rem;
+    opacity: 0; pointer-events: none; transition: all .25s;
+    max-width: 92%;
+    white-space: pre-line;
+    text-align: center;
+    z-index: 9;
+  }
+  .toast.on { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .erromsg input, .erromsg select, .erromsg textarea { border-color: var(--warn); outline-color: var(--warn); }
+  .hint { font-size: 0.78rem; color: var(--muted); margin-top: 8px; }
+  @media (max-width: 560px) {
+    .grid2 { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header class="topo">
+    <h1>🛒 Controle de Compras — Restaurante</h1>
+    <div class="sub">Preencha o pedido. Ao enviar, a mensagem formatada é copiada para a área de transferência e os dados vão para a planilha.</div>
+  </header>
+
+  <section>
+    <h2>Identificação</h2>
+    <div class="grid2">
+      <div>
+        <label for="solicitante">Solicitante *</label>
+        <select id="solicitante" required>
+          <option value="">— escolha —</option>
+          <option>Ana</option>
+          <option>André</option>
+          <option>Débora</option>
+          <option value="__outro__">Outro…</option>
+        </select>
+        <input class="outro-input" id="solicitanteOutro" type="text" placeholder="Digite o nome" hidden>
+      </div>
+      <div>
+        <label for="data">Data do Pedido *</label>
+        <input id="data" type="date" required>
+      </div>
+    </div>
+    <label for="fornecedor">Pedido feito para qual fornecedor? *</label>
+    <select id="fornecedor" required>
+      <option value="">— escolha —</option>
+      <option>Coca-Cola</option>
+      <option>Adega Dom Pedro 25 de Março</option>
+      <option value="__outro__">Outro…</option>
+    </select>
+    <input class="outro-input" id="fornecedorOutro" type="text" placeholder="Digite o fornecedor" hidden>
+    <label for="obs">Observações Gerais:</label>
+    <textarea id="obs" placeholder="Opcional"></textarea>
+  </section>
+
+  <section>
+    <h2>Itens do pedido (fardos)</h2>
+    <div id="listaProdutos" class="produtos"></div>
+    <div class="gelobox">
+      <span class="nome">🧊 GELO (Pacote)</span>
+      <input id="prod-1079387516" type="number" min="0" max="15" placeholder="—" inputmode="numeric">
+    </div>
+    <div class="hint">Deixe em branco ou 0 para não pedir o item. (O formulário original aceita até 15 por item.)</div>
+  </section>
+
+  <section>
+    <h2>Prévia da mensagem</h2>
+    <pre id="preview" class="preview">Preencha o pedido para ver a mensagem…</pre>
+  </section>
+</main>
+
+<div class="acoes">
+  <button class="btn-principal" id="btnEnviar">Enviar ✂️📋 (copia + grava)</button>
+  <button class="btn-sec" id="btnCopiar">Só copiar</button>
+  <button class="btn-sec" id="btnZap">Abrir WhatsApp</button>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<iframe name="gform_target" id="gform_target" style="display:none"></iframe>
+
+<script>
+"use strict";
+
+// ============================================================
+//  CONFIGURAÇÃO RÁPIDA
+// ============================================================
+const WHATSAPP_DESTINO = "5511942271174";   // 55 + DDD + número (chat que abre no WhatsApp)
+const FORM_ACTION = "https://docs.google.com/forms/d/1rqzMSy2NHO7aqGtnJfWZmyen1OWZ2NcDWly67ctth1w/formResponse";
+// ============================================================
+
+const PRODUTOS = [
+  { id: "684826543",   nome: "Água Tônica (Lata 350ml)" },
+  { id: "943652278",   nome: "Cerveja Heineken (Lata 350ml)" },
+  { id: "813338237",   nome: "Coca-Cola Original (Lata 350ml)" },
+  { id: "1036086817",  nome: "Cola-Cola Original (600ml)" },          // nome com typo igual ao original
+  { id: "1276858744",  nome: "Coca-Cola Original (200ml Pet)" },
+  { id: "911398148",   nome: "Coca-Cola Zero (Lata 350ml)" },
+  { id: "697862842",   nome: "Coca-Cola Zero (600ml)" },
+  { id: "1844174207",  nome: "Coca-Cola zero Cafeína (Lata 350ml)" },
+  { id: "724785337",   nome: "Guaraná Antartica Original (Lata 350ml)" },
+  { id: "2102335489",  nome: "Guaraná Antartica Original (600ml)" },
+  { id: "1862707843",  nome: "Guaraná Antartica Zero (Lata 350ml)" },
+  { id: "1882838168",  nome: "Guarará Antarctica Zero (600ml)" },     // nome com typo igual ao original
+  { id: "1059156049",  nome: "Fanta Laranja (Lata 350ml)" },
+  { id: "2073388033",  nome: "Fanta Uva (Lata 350ml)" },
+  { id: "189853921",   nome: "H2O (500ml)" },
+  { id: "646221695",   nome: "Limoneto (500ml)" },
+  { id: "194822820",   nome: "Schweppes Original (Lata 350ml)" },
+  { id: "620208777",   nome: "Schweppes Água Tônica (Lata 350ml)" },
+  { id: "1795869959",  nome: "Schweppes Citrus (Lata 350ml)" },
+  { id: "116700442",   nome: "Sprite Original (Lata 350ml)" },
+  { id: "669357667",   nome: "Sprite Original (600ml)" },
+  { id: "873035710",   nome: "Sprite Zero (Lata 350ml)" },
+  { id: "974393632",   nome: "Sprite Zero (600ml)" },
+  { id: "1714844994",  nome: "Suco Dell Vale Pêssego (Lata 350ml)" },
+  { id: "1533081317",  nome: "Suco Dell Vale Uva (Lata 350ml)" }
+];
+const GELO_ID = "1079387516";
+const OBRA_OUTRO = "__outro__";
+
+const $ = (s) => document.querySelector(s);
+
+// --- monta lista de produtos com gelo incluído na mesma lista ---
+(function montar() {
+  const cont = $("#listaProdutos");
+  const todos = PRODUTOS.map(p => ({ id: p.id, nome: p.nome, fardo: true }));
+  const lista = [...todos.slice(0, 26)];
+  lista.forEach(p => {
+    const div = document.createElement("div");
+    div.className = "prod";
+    div.innerHTML =
+      '<span class="nome">' + esc(p.nome) + '</span>' +
+      '<input id="prod-' + p.id + '" type="number" min="0" max="15" placeholder="—" inputmode="numeric">';
+    cont.appendChild(div);
+  });
+})();
+
+function esc(s) {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+}
+
+// --- opções "Outro…" ---
+$("#solicitante").addEventListener("change", toggleOutro);
+$("#fornecedor").addEventListener("change", toggleOutro);
+function toggleOutro(e) {
+  const outro = e.target.value === OBRA_OUTRO;
+  const inp = e.target.id === "solicitante" ? $("#solicitanteOutro") : $("#fornecedorOutro");
+  inp.hidden = !outro;
+  if (outro) inp.focus();
+}
+
+$("#data").valueAsDate = new Date();
+document.addEventListener("input", atualizarPreview);
+document.addEventListener("change", atualizarPreview);
+
+// --- campos preenchidos ---
+function coletar() {
+  const sol = $("#solicitante").value === OBRA_OUTRO ? ($("#solicitanteOutro").value.trim() || "(outro)") : $("#solicitante").value;
+  const forn = $("#fornecedor").value === OBRA_OUTRO ? ($("#fornecedorOutro").value.trim() || "(outro)") : $("#fornecedor").value;
+  const d = $("#data").value; // yyyy-mm-dd
+  const dataBr = d ? d.split("-").reverse().join("/") : "";
+  const itens = [];
+  for (const id of [...PRODUTOS.map(p => p.id), GELO_ID]) {
+    const el = document.getElementById("prod-" + id);
+    const num = el && el.value ? String(el.value).trim() : "";
+    if (num && Number(num) > 0) {
+      const nome = id === GELO_ID ? "GELO (Pacote)" : PRODUTOS.find(p => p.id === id).nome;
+      const un = id === GELO_ID ? "pacotes" : "fardos";
+      itens.push({ nome, qtd: Number(num), un: num === "1" ? un.replace("s", "") : un });
+    }
+  }
+  return { sol, forn, dataBr, itens, obs: $("#obs").value.trim() };
+}
+
+// --- monta o texto padronizado ---
+function montarMensagem(d) {
+  const L = [];
+  L.push("📋 *NOVO PEDIDO — RESTAURANTE*");
+  L.push("=================================");
+  L.push("📅 *Data do Pedido:* " + (d.dataBr || "—"));
+  L.push("👤 *Solicitante:* " + d.sol);
+  L.push("🏪 *Fornecedor:* " + d.forn);
+  L.push("");
+  L.push("🛒 *ITENS DO PEDIDO:*");
+  if (d.itens.length) {
+    d.itens.forEach(i => L.push("  • " + i.nome + ": " + i.qtd + " " + i.un));
+  } else {
+    L.push("  — nenhum item informado —");
+  }
+  if (d.obs) {
+    L.push("");
+    L.push("📝 *Observações:* " + d.obs);
+  }
+  return L.join("\n");
+}
+
+// --- prévia ---
+function atualizarPreview() {
+  const d = coletar();
+  if (!d.sol || d.sol === "(outro)" || !d.forn || d.forn === "(outro)") {
+    $("#preview").textContent = "Preencha Solicitante e Fornecedor para ver a mensagem…";
+  } else {
+    $("#preview").textContent = montarMensagem(d);
+  }
+}
+
+// --- validação ---
+function validar(d) {
+  const erros = [];
+  if (!$("#solicitante").value) erros.push("Solicitante");
+  if (!$("#data").value) erros.push("Data do Pedido");
+  if (!$("#fornecedor").value) erros.push("Fornecedor");
+  if (erros.length) { toast("⚠️ Preencha: " + erros.join(", "), true); return false; }
+  if (d.sol === "(outro)") { toast("⚠️ Digite o nome do solicitante", true); return false; }
+  if (d.forn === "(outro)") { toast("⚠️ Digite o nome do fornecedor", true); return false; }
+  return true;
+}
+
+// --- copiar para a área de transferência ---
+async function copiar(texto) {
+  try {
+    await navigator.clipboard.writeText(texto);
+    return true;
+  } catch (e) {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = texto;
+      ta.style.cssText = "position:fixed;opacity:0";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      return ok;
+    } catch (e2) {
+      return false;
+    }
+  }
+}
+
+// --- envio para o Google Forms (grava na planilha online) ---
+function enviarForm(d) {
+  const f = document.createElement("form");
+  f.action = FORM_ACTION;
+  f.method = "POST";
+  f.target = "gform_target";
+  const add = (k, v) => {
+    const i = document.createElement("input");
+    i.type = "hidden"; i.name = k; i.value = v;
+    f.appendChild(i);
+  };
+  add("entry.2097075382", d.sol);
+  add("entry.2005192686", d.dataBr);
+  add("entry.685256455", d.forn);
+  add("entry.2118286110", d.obs || "");
+  for (const id of [...PRODUTOS.map(p => p.id), GELO_ID]) {
+    const el = document.getElementById("prod-" + id);
+    if (el) {
+      const v = el.value ? String(Number(el.value)) : "";
+      if (v) add("entry." + id, v);
+    }
+  }
+  document.body.appendChild(f);
+  f.submit();
+  f.remove();
+}
+
+// --- toast ---
+let toastTimer;
+function toast(msg, erro) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.style.background = erro ? "#7a2716" : "";
+  t.classList.add("on");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("on"), erro ? 4000 : 2600);
+}
+
+// --- botão ENVIAR ---
+$("#btnEnviar").addEventListener("click", async () => {
+  const d = coletar();
+  if (!validar(d)) return;
+  const msg = montarMensagem(d);
+  const copiado = await copiar(msg);
+  enviarForm(d);
+  toast(copiado
+    ? "✅ Mensagem copiada!\n✅ Enviado para a planilha.\nColoque no WhatsApp com Ctrl+V."
+    : "⚠️ Copia manual: use o campo Prévia (selecione e copie). Planilha: enviado.",
+    !copiado);
+  // limpa itens/obs para o próximo pedido, mantém data
+  for (const id of [...PRODUTOS.map(p => p.id), GELO_ID]) {
+    const el = document.getElementById("prod-" + id);
+    if (el) el.value = "";
+  }
+  $("#obs").value = "";
+  atualizarPreview();
+});
+
+// --- botão SÓ COPIAR ---
+$("#btnCopiar").addEventListener("click", async () => {
+  const d = coletar();
+  if (!validar(d)) return;
+  const ok = await copiar(montarMensagem(d));
+  toast(ok ? "📋 Mensagem copiada!" : "⚠️ Não consegui copiar — use a prévia", !ok);
+});
+
+// --- botão ABRIR WHATSAPP ---
+$("#btnZap").addEventListener("click", () => {
+  const d = coletar();
+  if (!validar(d)) return;
+  const url = "https://wa.me/" + WHATSAPP_DESTINO + "?text=" + encodeURIComponent(montarMensagem(d));
+  window.open(url, "_blank");
+});
+</script>
+</body>
+</html>
