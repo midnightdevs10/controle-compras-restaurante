@@ -412,7 +412,7 @@ const FIXOS = [
   { id: "974393632",   nome: "Sprite Zero (600ml)" },
   { id: "1714844994",  nome: "Suco Dell Vale Pêssego (Lata 350ml)" },
   { id: "1533081317",  nome: "Suco Dell Vale Uva (Lata 350ml)" },
-  { id: "1079387516",  nome: "🧊 GELO (Pacote)" }
+  { id: "1079387516",  nome: "GELO (Pacote)" }
 ];
 const OUTRO = "__outro__";
 const MAX_OUTROS = 20;
@@ -595,7 +595,7 @@ function coletar() {
     const el = document.getElementById(f.id);
     const num = el && el.value ? String(el.value).trim() : "";
     if (num && Number(num) > 0) {
-      itens.push({ id: f.id, nome: f.nome.replace("🧊 ", ""), qtd: Number(num), un: f.nome.indexOf("GELO") === 0 ? (Number(num) === 1 ? "pacote" : "pacotes") : (Number(num) === 1 ? "fardo" : "fardos") });
+      itens.push({ id: f.id, nome: f.nome, qtd: Number(num), un: f.nome.indexOf("GELO") === 0 ? (Number(num) === 1 ? "pacote" : "pacotes") : (Number(num) === 1 ? "fardo" : "fardos") });
     }
   });
 
