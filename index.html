@@ -276,22 +276,28 @@
     position: fixed;
     bottom: 92px;
     left: 50%;
-    transform: translateX(-50%) translateY(8px);
-    background: #332215;
-    color: #fff;
-    padding: 11px 20px;
-    border-radius: 99px;
-    font-weight: 600;
-    font-size: 0.88rem;
+    transform: translateX(-50%) translateY(10px);
+    background: var(--branco);
+    color: var(--tinta);
+    border: 1px solid var(--linha);
+    border-left: 5px solid #1d8a4e;
+    border-radius: 14px;
+    padding: 13px 20px 14px;
+    font-size: 0.9rem;
+    line-height: 1.5;
+    box-shadow: 0 10px 28px rgba(51, 34, 21, 0.22);
     opacity: 0;
     pointer-events: none;
-    transition: all 0.25s;
-    max-width: 92%;
-    white-space: pre-line;
-    text-align: center;
+    transition: all 0.3s;
+    max-width: min(92vw, 440px);
+    text-align: left;
     z-index: 9;
   }
   .toast.on { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .toast.erro { border-left-color: #c22c0a; }
+  .toast b { display: block; font-size: 0.98rem; font-weight: 800; margin-bottom: 3px; }
+  .toast span { display: block; color: var(--tinta); }
+  .toast .t-sub { color: var(--cinza); }
   .erromsg label { color: #c22c0a; }
   .erromsg input, .erromsg select, .erromsg textarea { border-color: #c22c0a; outline-color: #c22c0a; }
   @media (prefers-reduced-motion: reduce) {
@@ -305,7 +311,7 @@
 <header class="topo">
   <div>
     <h1>Pedido de Bebidas</h1>
-    <p class="sub">Preencha os itens e envie — a mensagem pronta vai direto para a área de transferência (é só colar no WhatsApp) e o pedido vai direto pra planilha.</p>
+    <p class="sub">Preencha os itens e envie — a mensagem pronta vai direto para a área de transferência (é só colar no WhatsApp) e o pedido vai direto para o controle administrativo.</p>
   </div>
 </header>
 
@@ -749,11 +755,11 @@ function enviarIframe(url, dados) {
 let toastTimer;
 function toast(msg, erro) {
   const t = $("#toast");
-  t.textContent = msg;
-  t.style.background = erro ? "#7a1f05" : "";
+  t.innerHTML = msg;
+  t.classList.toggle("erro", !!erro);
   t.classList.add("on");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove("on"), erro ? 4200 : 2600);
+  toastTimer = setTimeout(() => t.classList.remove("on"), erro ? 4200 : 4500);
 }
 
 // ---------- botão ENVIAR (com loading) ---
@@ -769,11 +775,16 @@ $("#btnEnviar").addEventListener("click", async () => {
     const msg = montarMensagem(d);
     const copiado = await copiar(msg);
     const envio = await enviarForm(d);
-    const parte = copiado ? "✅ Mensagem copiada — cole no WhatsApp (Ctrl+V)!"
-      : "⚠️ Copia manual: use a Prévia (selecione e copie)";
-    const parte2 = envio.ok ? "✅ Gravado na planilha!"
-      : "⚠️ Planilha: " + (envio.msg || "falhou");
-    toast(parte + "\n" + parte2, !copiado || !envio.ok);
+    toast(
+      "<b>✅ Pedido enviado!</b>" +
+      (copiado
+        ? "<span>📋 Mensagem copiada — é só colar no WhatsApp (Ctrl+V)</span>"
+        : "<span>⚠️ Não consegui copiar: selecione o texto na Prévia e copie manualmente</span>") +
+      (envio.ok
+        ? "<span>🗂 Gravado na planilha do controle</span>"
+        : "<span>⚠️ Planilha: " + esc(envio.msg || "falhou") + "</span>"),
+      !copiado || !envio.ok
+    );
     if (envio.ok) {
       limparItens();
       carregarExtras();   // itens novos acabaram de virar colunas permanentes
