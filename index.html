@@ -394,15 +394,15 @@ async function enviarForm(d) {
     }
   }
   try {
-    const r = await fetch(WEBAPP_URL, {
-      method: "POST",
-      body: dados.toString(),            // text/plain = request simples, sem preflight
+    // GET com query na URL: os dados sobrevivem ao redirect do Google
+    const r = await fetch(WEBAPP_URL + "?" + dados.toString(), {
+      method: "GET",
       redirect: "follow"
     });
     const j = await r.json();
     return j.ok ? { ok: true } : { ok: false, msg: j.erro || "erro na planilha" };
   } catch (e) {
-    // fallback: envio por formulário em iframe (funciona mesmo com CORS)
+    // fallback: envio por formulário GET em iframe (funciona mesmo com CORS)
     await enviarIframe(WEBAPP_URL, dados);
     return { ok: true, msg: "enviado por caminho alternativo" };
   }
@@ -411,7 +411,7 @@ async function enviarForm(d) {
 function enviarIframe(url, dados) {
   return new Promise((resolve) => {
     const f = document.createElement("form");
-    f.method = "POST";
+    f.method = "GET";
     f.action = url;
     f.target = "gform_target";
     for (const [k, v] of dados.entries()) {

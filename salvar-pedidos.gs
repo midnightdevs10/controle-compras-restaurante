@@ -1,21 +1,17 @@
 // ==============================================================
 //  WEB APP — recebe os pedidos do formulário local/página e
 //  grava automaticamente na aba de respostas da planilha.
+//  Ao gravar, Status NF já entra como "Aguardando NF".
 //
-//  ⚡ COMO INSTALAR:
-//  1) Abra a planilha: Extensões → Apps Script
-//  2) Apague o conteúdo e cole TODO este arquivo
-//  3) Salve (Ctrl+S)
-//  4) Deploy → Novo deploy → ⚙️ "Aplicativo da Web"
-//       "Executar como":  Eu
-//       "Quem pode acessar": Qualquer pessoa
-//  5) Autorize (Revisar permissões → Avançado → Ir para... → Permitir)
-//  6) Copie a URL que termina em /exec e cole no bloco
-//     "CONFIGURAÇÃO RÁPIDA" do index.html (WEBAPP_URL)
+//  ⚡ ATUALIZAÇÃO: cole ESTA versão no arquivo gravarPedido.gs
+//     (substitua tudo) e depois:
+//     Implantar → Gerenciar implantações → ✏️ (caneta) →
+//     Versão: "Nova versão" → Implantar
+//     (A URL /exec permanece a mesma — não precisa mexer no site.)
 // ==============================================================
 
 // Nome EXATO da aba onde as respostas do formulário caem
-var ABA_RESPOSTAS = "Respostas ao formulário 1";
+var ABA_RESPOSTAS = "Respostas ao formul\u00e1rio 1";
 
 // Ordem dos produtos (fardos) = ordem das colunas na planilha
 var PRODUTOS = [
@@ -47,32 +43,62 @@ var PRODUTOS = [
 ];
 var GELO = "1079387516";
 
-/**
- * Recebe o POST do formulário HTML (enviado pelo navegador).
- */
-function doPost(e) {
-  try {
-    var p = e.parameter || {};
-    var sh = SpreadsheetApp.getActiveSpreadsheet()
-      .getSheetByName(ABA_RESPOSTAS) || SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
+/** GET e POST dos dois funcionam (o site usa GET com query na URL). */
+function doGet(e) {
+  return processar(e);
+}
 
-    var row = [];
-    row.push(new Date());                       // Carimbo de data/hora
-    row.push(p["entry.2097075382"] || "");      // Solicitante
-    row.push(p["entry.2005192686"] || "");      // Data do Pedido
-    for (var i = 0; i < PRODUTOS.length; i++) { // 25 produtos (fardos)
-      var v = p["entry." + PRODUTOS[i]];
-      row.push(v ? Number(v) : "");
+function doPost(e) {
+  return processar(e);
+}
+
+function processar(e) {
+  try {
+    var p = (e && e.parameter) || {};
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var sh = ss.getSheetByName(ABA_RESPOSTAS) || ss.getSheets()[0];
+
+    // Detecta as colunas pelos cabeçalhos (à prova de mudanças na planilha)
+    var ultimaCol = Math.max(sh.getLastColumn(), 1);
+    var headers = sh.getRange(1, 1, 1, ultimaCol).getValues()[0];
+    function colunaDe(nome, padrao) {
+      var i = headers.indexOf(nome);
+      return i >= 0 ? i : (padrao - 1); // índice 0-based
     }
-    row.push(p["entry.2118286110"] || "");      // Observações Gerais
+
+    var tam = Math.max(ultimaCol, 34);
+    var row = [];
+    for (var i = 0; i < tam; i++) row.push("");
+
+    row[colunaDe("Carimbo de data/hora", 1)] = new Date();              // carimbo
+    row[colunaDe("Solicitante", 2)] = p["entry.2097075382"] || "";      // solicitante
+    row[colunaDe("Data do Pedido", 3)] = p["entry.2005192686"] || "";   // data
+    for (var j = 0; j < PRODUTOS.length; j++) {                         // 25 productos (cols 4-28)
+      var idx = colunaDe(headers[3 + j], 4 + j); // na ordem original
+      var v = p["entry." + PRODUTOS[j]];
+      if (idx === 3 + j && v) row[idx] = Number(v);
+    }
+    row[colunaDe("Observa\u00e7\u00f5es Gerais:", 29)] = p["entry.2118286110"] || "";
     var gelo = p["entry." + GELO];
-    row.push(gelo ? Number(gelo) : "");         // GELO (Pacote)
-    row.push("");                               // Coluna 30
-    row.push("");                               // STATUS NF
-    row.push("");                               // VALOR TOTAL
+    if (gelo) row[colunaDe(" [GELO (Pacote)]", 30)] = Number(gelo);
+    row[colunaDe("Coluna 30", 31)] = "";                                // em branco
+    row[colunaDe("STATUS NF", 33)] = "Aguardando NF";                   // ⭐ automático
+    // VALOR TOTAL fica em branco de propósito
 
     sh.appendRow(row);
-    return resposta({ ok: true, linha: sh.getLastRow() });
+
+    return resposta({
+      ok: true,
+      linha: sh.getLastRow(),
+      aba: sh.getName(),
+      colSTATUS_NF: colunaDe("STATUS NF", 33) + 1,
+      colunas_detectadas: {
+        carimbo: colunaDe("Carimbo de data/hora", 1) + 1,
+        solicitante: colunaDe("Solicitante", 2) + 1,
+        data: colunaDe("Data do Pedido", 3) + 1,
+        gelo: colunaDe(" [GELO (Pacote)]", 30) + 1
+      }
+    });
   } catch (erro) {
     return resposta({ ok: false, erro: String(erro) });
   }
@@ -87,9 +113,9 @@ function teste() {
     "entry.2005192686": Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "dd/MM/yyyy"),
     "entry.685256455": "Coca-Cola",
     "entry.1079387516": "1",
-    "entry.2118286110": "TESTE AUTOMATICO — pode apagar esta linha"
+    "entry.2118286110": "TESTE AUTOMATICO \u2014 pode apagar esta linha"
   } };
-  var r = doPost(falso);
+  var r = processar(falso);
   Logger.log(r.getContent());
 }
 
