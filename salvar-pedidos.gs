@@ -85,6 +85,26 @@ function processar(e) {
     row[colunaDe("STATUS NF", 33)] = "Aguardando NF";                   // ⭐ automático
     // VALOR TOTAL fica em branco de propósito
 
+    // Itens "Fora da lista": cada um vira uma coluna "Outro N" no fim da planilha.
+    // A célula recebe "nome do item (qtd un)".
+    var ultimos = [];
+    for (var k = 1; k <= 20; k++) {
+      var nomeO = (p["outroNome" + k] || "").trim();
+      var qtdO = Number(p["outroQtd" + k]);
+      if (nomeO && qtdO > 0) ultimos.push({ nome: nomeO, qtd: qtdO });
+    }
+    ultimos.forEach(function (o, i) {
+      var nomeCol = "Outro " + (i + 1);
+      var idx = headers.indexOf(nomeCol);
+      if (idx < 0) {
+        idx = headers.length;                        // coluna nova no fim
+        sh.getRange(1, idx + 1).setValue(nomeCol);   // cria o cabeçalho
+        headers.push(nomeCol);
+      }
+      while (row.length <= idx) row.push("");
+      row[idx] = o.nome + " (" + o.qtd + " un)";
+    });
+
     sh.appendRow(row);
 
     return resposta({
@@ -113,7 +133,9 @@ function teste() {
     "entry.2005192686": Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "dd/MM/yyyy"),
     "entry.685256455": "Coca-Cola",
     "entry.1079387516": "1",
-    "entry.2118286110": "TESTE AUTOMATICO \u2014 pode apagar esta linha"
+    "entry.2118286110": "TESTE AUTOMATICO \u2014 pode apagar esta linha",
+    "outroNome1": "Salgadinho (teste)",
+    "outroQtd1": "3"
   } };
   var r = processar(falso);
   Logger.log(r.getContent());
