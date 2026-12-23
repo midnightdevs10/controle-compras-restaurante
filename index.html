@@ -258,6 +258,19 @@
   }
   .btn-principal:hover { background: var(--laranja-forte); }
   .btn-principal:active { transform: scale(0.98); }
+  .btn-principal[disabled] { opacity: 0.75; cursor: progress; }
+  .btn-principal.carregando::after {
+    content: "";
+    display: inline-block;
+    width: 13px; height: 13px;
+    margin-left: 9px;
+    vertical-align: -2px;
+    border: 2.5px solid rgba(255, 255, 255, 0.35);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: girar 0.7s linear infinite;
+  }
+  @keyframes girar { to { transform: rotate(360deg); } }
 
   .toast {
     position: fixed;
@@ -283,7 +296,7 @@
   .erromsg input, .erromsg select, .erromsg textarea { border-color: #c22c0a; outline-color: #c22c0a; }
   @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
-    * { transition: none !important; }
+    * { transition: none !important; animation: none !important; }
   }
 </style>
 </head>
@@ -529,7 +542,7 @@ function addOutro(nome, qtd) {
   const div = document.createElement("div");
   div.className = "outro-row";
   div.innerHTML =
-    '<input type="text" class="outro-nome" placeholder="O que é? (ex.: Salgadinho)" value="' + esc(nome || "") + '">' +
+    '<input type="text" class="outro-nome" placeholder="O que é?" value="' + esc(nome || "") + '">' +
     '<span class="stepper">' +
       '<button type="button" class="menos" aria-label="menos">−</button>' +
       '<input class="outro-qtd" type="number" min="1" max="' + MAX_POR_ITEM + '" placeholder="Qtd" inputmode="numeric" value="' + (qtd || "") + '">' +
@@ -623,7 +636,7 @@ function montarMensagem(d) {
   L.push("\u{1F464} *Solicitante:* " + d.sol);
   L.push("\u{1F3EA} *Fornecedor:* " + d.forn);
   L.push("");
-  L.push("\u{1F6D2} *ITENS DO PEDIDO:*");
+  L.push("*ITENS DO PEDIDO:*");
   if (contarItens(d) === 0) {
     L.push("  — nenhum item informado —");
   } else {
@@ -646,8 +659,13 @@ function validar(d) {
   if (erros.length) { toast("⚠️ Preencha: " + erros.join(", "), true); return false; }
   if (d.sol === "(outro)") { toast("⚠️ Digite o nome do solicitante", true); return false; }
   if (d.forn === "(outro)") { toast("⚠️ Digite o nome do fornecedor", true); return false; }
-  const linhasPreenchidas = document.querySelectorAll(".outro-row").length;
-  if (linhasPreenchidas > d.outros.length) { toast("⚠️ Há itens fora da lista sem nome ou quantidade", true); return false; }
+  let incompletos = 0;
+  document.querySelectorAll(".outro-row").forEach(linha => {
+    const nome = linha.querySelector(".outro-nome").value.trim();
+    const qtd = linha.querySelector(".outro-qtd").value;
+    if (!nome || !qtd || !(Number(qtd) > 0)) incompletos++;
+  });
+  if (incompletos > 0) { toast("⚠️ Complete os itens fora da lista (nome e quantidade) ou remova a linha", true); return false; }
   if (contarItens(d) === 0) { toast("⚠️ Adicione pelo menos 1 item", true); return false; }
   const excedidos = [].concat(d.outros).filter(o => o.qtd > MAX_POR_ITEM).length;
   if (excedidos > 0) { toast("⚠️ Limite de " + MAX_POR_ITEM + " por item", true); return false; }
@@ -738,21 +756,32 @@ function toast(msg, erro) {
   toastTimer = setTimeout(() => t.classList.remove("on"), erro ? 4200 : 2600);
 }
 
-// ---------- botão ENVIAR ---
+// ---------- botão ENVIAR (com loading) ---
 $("#btnEnviar").addEventListener("click", async () => {
   const d = coletar();
   if (!validar(d)) return;
-  const msg = montarMensagem(d);
-  const copiado = await copiar(msg);
-  const envio = await enviarForm(d);
-  const parte = copiado ? "✅ Mensagem copiada — cole no WhatsApp (Ctrl+V)!"
-    : "⚠️ Copia manual: use a Prévia (selecione e copie)";
-  const parte2 = envio.ok ? "✅ Gravado na planilha!"
-    : "⚠️ Planilha: " + (envio.msg || "falhou");
-  toast(parte + "\n" + parte2, !copiado || !envio.ok);
-  if (envio.ok) {
-    limparItens();
-    carregarExtras();   // itens novos acabaram de virar colunas permanentes
+  const btn = $("#btnEnviar");
+  const rotulo = btn.textContent;
+  btn.disabled = true;
+  btn.classList.add("carregando");
+  btn.textContent = "Enviando…";
+  try {
+    const msg = montarMensagem(d);
+    const copiado = await copiar(msg);
+    const envio = await enviarForm(d);
+    const parte = copiado ? "✅ Mensagem copiada — cole no WhatsApp (Ctrl+V)!"
+      : "⚠️ Copia manual: use a Prévia (selecione e copie)";
+    const parte2 = envio.ok ? "✅ Gravado na planilha!"
+      : "⚠️ Planilha: " + (envio.msg || "falhou");
+    toast(parte + "\n" + parte2, !copiado || !envio.ok);
+    if (envio.ok) {
+      limparItens();
+      carregarExtras();   // itens novos acabaram de virar colunas permanentes
+    }
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove("carregando");
+    btn.textContent = rotulo;
   }
 });
 
