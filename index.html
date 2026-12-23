@@ -470,7 +470,12 @@ function renderLista() {
       linha.push({ id: chaveExtra(nome), nome: nome, extra: true });
     }
   });
-  FIXOS.forEach(f => linha.push(f));
+  FIXOS.forEach(f => linha.push({ id: f.id, nome: f.nome, extra: false }));
+
+  // --- ordem alfabética (ignora emojis no início do nome) ---
+  const collator = new Intl.Collator("pt-BR", { sensitivity: "base", numeric: true });
+  const chaveOrdem = (s) => String(s).replace(/^[^\p{L}]+/u, "").trim();
+  linha.sort((a, b) => collator.compare(chaveOrdem(a.nome), chaveOrdem(b.nome)));
 
   linha.forEach(item => {
     const div = document.createElement("div");
