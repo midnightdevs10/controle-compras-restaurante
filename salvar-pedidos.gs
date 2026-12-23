@@ -176,3 +176,35 @@ function resposta(obj) {
     .createTextOutput(JSON.stringify(obj))
     .setMimeType(ContentService.MimeType.JSON);
 }
+
+/**
+ * ⭐ Disparado "Ao enviar o formulário" (acionador da planilha) para os
+ * pedidos que chegam pelo FORMULÁRIO GOOGLE. Agora localiza a coluna
+ * STATUS NF pelo cabeçalho — continua certa mesmo com colunas sendo
+ * inseridas pela coluna D pelo gravarPedido (site).
+ *
+ * IMPORTANTE: apague a versão antiga (número fixo 33) do Código.gs
+ * para não haver função duplicada no projeto!
+ */
+function preencherStatusNF(e) {
+  const NOME_ABA = 'Respostas ao formulário 1';
+
+  const sheet = e && e.range
+    ? e.range.getSheet()
+    : SpreadsheetApp.getActiveSpreadsheet().getSheetByName(NOME_ABA);
+
+  if (!sheet || sheet.getName() !== NOME_ABA) return;
+
+  const linha = e && e.range ? e.range.getRow() : sheet.getLastRow();
+  if (linha <= 1) return;
+
+  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  const colIdx = headers.map(function (v) { return String(v).trim().toLowerCase(); })
+                        .indexOf('status nf');
+  if (colIdx < 0) return;
+
+  const celulaStatus = sheet.getRange(linha, colIdx + 1);
+  if (String(celulaStatus.getValue() || '').trim() === '') {
+    celulaStatus.setValue('Aguardando NF');
+  }
+}
