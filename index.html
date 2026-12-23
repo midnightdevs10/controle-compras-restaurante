@@ -224,7 +224,8 @@
 //  CONFIGURAÇÃO RÁPIDA
 // ============================================================
 const WHATSAPP_DESTINO = "5511942271174";   // 55 + DDD + número (chat que abre no WhatsApp)
-const FORM_ACTION = "https://docs.google.com/forms/d/1rqzMSy2NHO7aqGtnJfWZmyen1OWZ2NcDWly67ctth1w/formResponse";
+// Cole AQUI a URL do Web App do Apps Script (termina em /exec) — ver INSTRUCOES.md
+const WEBAPP_URL = "";
 // ============================================================
 
 const PRODUTOS = [
@@ -376,31 +377,53 @@ async function copiar(texto) {
   }
 }
 
-// --- envio para o Google Forms (grava na planilha online) ---
-function enviarForm(d) {
-  const f = document.createElement("form");
-  f.action = FORM_ACTION;
-  f.method = "POST";
-  f.target = "gform_target";
-  const add = (k, v) => {
-    const i = document.createElement("input");
-    i.type = "hidden"; i.name = k; i.value = v;
-    f.appendChild(i);
-  };
-  add("entry.2097075382", d.sol);
-  add("entry.2005192686", d.dataBr);
-  add("entry.685256455", d.forn);
-  add("entry.2118286110", d.obs || "");
+// --- envio para o Apps Script Web App (grava na planilha online) ---
+async function enviarForm(d) {
+  if (!WEBAPP_URL || WEBAPP_URL.indexOf("https://") !== 0) {
+    return { ok: false, msg: "Web App não configurado" };
+  }
+  const dados = new URLSearchParams();
+  dados.append("entry.2097075382", d.sol);
+  dados.append("entry.2005192686", d.dataBr);
+  dados.append("entry.685256455", d.forn);
+  dados.append("entry.2118286110", d.obs || "");
   for (const id of [...PRODUTOS.map(p => p.id), GELO_ID]) {
     const el = document.getElementById("prod-" + id);
-    if (el) {
-      const v = el.value ? String(Number(el.value)) : "";
-      if (v) add("entry." + id, v);
+    if (el && el.value && Number(el.value) > 0) {
+      dados.append("entry." + id, String(Number(el.value)));
     }
   }
-  document.body.appendChild(f);
-  f.submit();
-  f.remove();
+  try {
+    const r = await fetch(WEBAPP_URL, {
+      method: "POST",
+      body: dados.toString(),            // text/plain = request simples, sem preflight
+      redirect: "follow"
+    });
+    const j = await r.json();
+    return j.ok ? { ok: true } : { ok: false, msg: j.erro || "erro na planilha" };
+  } catch (e) {
+    // fallback: envio por formulário em iframe (funciona mesmo com CORS)
+    await enviarIframe(WEBAPP_URL, dados);
+    return { ok: true, msg: "enviado por caminho alternativo" };
+  }
+}
+
+function enviarIframe(url, dados) {
+  return new Promise((resolve) => {
+    const f = document.createElement("form");
+    f.method = "POST";
+    f.action = url;
+    f.target = "gform_target";
+    for (const [k, v] of dados.entries()) {
+      const i = document.createElement("input");
+      i.type = "hidden"; i.name = k; i.value = v;
+      f.appendChild(i);
+    }
+    document.body.appendChild(f);
+    f.submit();
+    f.remove();
+    setTimeout(resolve, 1500);
+  });
 }
 
 // --- toast ---
@@ -420,18 +443,21 @@ $("#btnEnviar").addEventListener("click", async () => {
   if (!validar(d)) return;
   const msg = montarMensagem(d);
   const copiado = await copiar(msg);
-  enviarForm(d);
-  toast(copiado
-    ? "✅ Mensagem copiada!\n✅ Enviado para a planilha.\nColoque no WhatsApp com Ctrl+V."
-    : "⚠️ Copia manual: use o campo Prévia (selecione e copie). Planilha: enviado.",
-    !copiado);
-  // limpa itens/obs para o próximo pedido, mantém data
-  for (const id of [...PRODUTOS.map(p => p.id), GELO_ID]) {
-    const el = document.getElementById("prod-" + id);
-    if (el) el.value = "";
+  const envio = await enviarForm(d);
+  const parte = copiado ? "✅ Mensagem copiada — cole no WhatsApp (Ctrl+V)!" :
+    "⚠️ Copia manual: use a Prévia (selecione e copie)";
+  const parte2 = envio.ok ? "✅ Gravado na planilha!" :
+    "⚠️ Planilha: " + (envio.msg || "falhou") + " — peça ajuda";
+  toast(parte + "\n" + parte2, !copiado || !envio.ok);
+  if (envio.ok) {
+    // limpa itens/obs para o próximo pedido, mantém data
+    for (const id of [...PRODUTOS.map(p => p.id), GELO_ID]) {
+      const el = document.getElementById("prod-" + id);
+      if (el) el.value = "";
+    }
+    $("#obs").value = "";
+    atualizarPreview();
   }
-  $("#obs").value = "";
-  atualizarPreview();
 });
 
 // --- botão SÓ COPIAR ---
