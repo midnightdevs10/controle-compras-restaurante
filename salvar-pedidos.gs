@@ -85,24 +85,35 @@ function processar(e) {
     row[colunaDe("STATUS NF", 33)] = "Aguardando NF";                   // ⭐ automático
     // VALOR TOTAL fica em branco de propósito
 
-    // Itens "Fora da lista": cada um vira uma coluna "Outro N" no fim da planilha.
-    // A célula recebe "nome do item (qtd un)".
-    var ultimos = [];
+    // Itens "Fora da lista": cada item vira uma coluna com o NOME digitado,
+    // no fim da planilha; se o pedido repetir o item, reusa a mesma coluna.
+    // A célula recebe a quantidade (número).
+    var mapaOutros = {};   // nome -> qtd (agrupa duplicados somando)
+    var ordemOutros = [];
     for (var k = 1; k <= 20; k++) {
       var nomeO = (p["outroNome" + k] || "").trim();
       var qtdO = Number(p["outroQtd" + k]);
-      if (nomeO && qtdO > 0) ultimos.push({ nome: nomeO, qtd: qtdO });
+      if (!nomeO || !(qtdO > 0)) continue;
+      var chave = nomeO.toLowerCase();
+      if (mapaOutros[chave] !== undefined) {
+        mapaOutros[chave] += qtdO;
+      } else {
+        mapaOutros[chave] = qtdO;
+        ordemOutros.push({ nome: nomeO, chave: chave });
+      }
     }
-    ultimos.forEach(function (o, i) {
-      var nomeCol = "Outro " + (i + 1);
-      var idx = headers.indexOf(nomeCol);
+    ordemOutros.forEach(function (o) {
+      var idx = -1;
+      for (var i = 0; i < headers.length; i++) {
+        if (String(headers[i]).trim().toLowerCase() === o.chave) { idx = i; break; }
+      }
       if (idx < 0) {
-        idx = headers.length;                        // coluna nova no fim
-        sh.getRange(1, idx + 1).setValue(nomeCol);   // cria o cabeçalho
-        headers.push(nomeCol);
+        idx = headers.length;                          // coluna nova no fim
+        sh.getRange(1, idx + 1).setValue(o.nome);      // cabeçalho = nome digitado
+        headers.push(o.nome);
       }
       while (row.length <= idx) row.push("");
-      row[idx] = o.nome + " (" + o.qtd + " un)";
+      row[idx] = mapaOutros[o.chave];
     });
 
     sh.appendRow(row);
@@ -134,7 +145,7 @@ function teste() {
     "entry.685256455": "Coca-Cola",
     "entry.1079387516": "1",
     "entry.2118286110": "TESTE AUTOMATICO \u2014 pode apagar esta linha",
-    "outroNome1": "Salgadinho (teste)",
+    "outroNome1": "Salgadinho teste",
     "outroQtd1": "3"
   } };
   var r = processar(falso);

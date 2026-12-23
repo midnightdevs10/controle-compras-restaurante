@@ -331,9 +331,9 @@
     </section>
 
     <section>
-      <h2>Itens do pedido <span class="chip" id="contador">0/15</span></h2>
+      <h2>Itens do pedido <span class="chip" id="contador">0 itens</span></h2>
       <div id="listaProdutos" class="produtos"></div>
-      <p class="aviso">Em branco ou 0 = não pedir. Máximo de 15 itens por pedido.</p>
+      <p class="aviso">Em branco ou 0 = não pedir. Limite: 15 por item.</p>
     </section>
 
     <section>
@@ -369,7 +369,7 @@
 const WHATSAPP_DESTINO = "5511942271174";   // 55 + DDD + número (chat que abre no WhatsApp)
 // URL do Web App do Apps Script (grava na planilha)
 const WEBAPP_URL = "https://script.google.com/macros/s/AKfycby3nfAyQyIfbhvwOCOZnXywHW1x3-yoQ2oBnlbJlycryD2iHgyLNFDdYfZJWcb6YhNAWQ/exec";
-const MAX_ITENS = 15;   // nº máximo de itens por pedido (lista + outros)
+const MAX_POR_ITEM = 15;   // limite por item (lista e "fora da lista")
 // ============================================================
 
 const PRODUTOS = [
@@ -434,7 +434,7 @@ document.addEventListener("click", (e) => {
   const atual = inp.value === "" ? 0 : Number(inp.value);
   let novo = btn.classList.contains("mais") ? atual + 1 : atual - 1;
   if (novo < 0) novo = 0;
-  if (novo > 15) novo = 15;
+  if (novo > MAX_POR_ITEM) novo = MAX_POR_ITEM;
   inp.value = novo === 0 ? "" : novo;
   inp.dispatchEvent(new Event("input", { bubbles: true }));
 });
@@ -457,7 +457,7 @@ function addOutro(nome, qtd) {
     '<input type="text" class="outro-nome" placeholder="O que é? (ex.: Salgadinho)" value="' + esc(nome || "") + '">' +
     '<span class="stepper">' +
       '<button type="button" class="menos" aria-label="menos">−</button>' +
-      '<input class="outro-qtd" type="number" min="1" max="15" placeholder="Qtd" inputmode="numeric" value="' + (qtd || "") + '">' +
+      '<input class="outro-qtd" type="number" min="1" max="' + MAX_POR_ITEM + '" placeholder="Qtd" inputmode="numeric" value="' + (qtd || "") + '">' +
       '<button type="button" class="mais" aria-label="mais">+</button>' +
     '</span>' +
     '<button type="button" class="remover" aria-label="remover">✕</button>';
@@ -512,8 +512,7 @@ function atualizarTudo() {
   const d = coletar();
   const n = contarItens(d);
   const chip = $("#contador");
-  chip.textContent = n + "/" + MAX_ITENS;
-  chip.classList.toggle("cheio", n >= MAX_ITENS);
+  chip.textContent = n + (n === 1 ? " item" : " itens");
   $("#outrosVazio").style.display = document.querySelectorAll(".outro-row").length ? "none" : "";
   $("#preview").textContent = (!d.sol || d.sol === "(outro)" || !d.forn || d.forn === "(outro)")
     ? "Preencha o pedido para ver a mensagem…"
@@ -558,7 +557,8 @@ function validar(d) {
   if (pendentes > 0) { toast("⚠️ Há itens fora da lista sem nome ou quantidade", true); return false; }
   const n = contarItens(d);
   if (n === 0) { toast("⚠️ Adicione pelo menos 1 item", true); return false; }
-  if (n > MAX_ITENS) { toast("⚠️ Limite de " + MAX_ITENS + " itens por pedido (agora: " + n + ")", true); return false; }
+  const excedidos = d.outros.filter(o => o.qtd > MAX_POR_ITEM).length;
+  if (excedidos > 0) { toast("⚠️ Limite de " + MAX_POR_ITEM + " por item", true); return false; }
   return true;
 }
 
