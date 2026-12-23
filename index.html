@@ -96,7 +96,18 @@
     padding: 3px 11px;
     white-space: nowrap;
   }
-  .chip.cheio { background: var(--laranja); color: #fff; }
+  .nova-tag {
+    display: inline-block;
+    font-size: 0.62rem;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+    color: #fff;
+    background: var(--laranja);
+    border-radius: 4px;
+    padding: 1px 5px;
+    margin-left: 6px;
+    vertical-align: 1px;
+  }
 
   label { display: block; font-weight: 600; font-size: 0.88rem; margin: 12px 0 4px; }
   label:first-of-type { margin-top: 0; }
@@ -132,8 +143,6 @@
     padding: 6px 0;
     border-bottom: 1px dashed var(--linha);
   }
-  .prod:nth-last-child(-n + 2) { border-bottom: none; }
-  @media (max-width: 700px) { .prod:nth-last-child(-n + 2) { border-bottom: 1px dashed var(--linha); } }
   .prod .nome { flex: 1; font-size: 0.9rem; font-weight: 500; }
   .stepper { display: flex; align-items: center; gap: 5px; }
   .stepper button {
@@ -156,7 +165,7 @@
     padding: 5px 2px;
   }
   .stepper input:focus { outline: 2px solid var(--laranja); }
-  .qtd-zero input { color: var(--cinza); font-weight: 500; }
+  .stepper input::placeholder { color: var(--cinza); font-weight: 500; }
 
   /* ---------- outros itens ---------- */
   .outro-row {
@@ -166,7 +175,6 @@
     align-items: center;
   }
   .outro-row input[type="text"] { flex: 1; min-width: 0; }
-  .outro-row .stepper input { width: 50px; }
   .outro-row .remover {
     width: 30px; height: 30px;
     border: none; border-radius: 8px;
@@ -249,16 +257,7 @@
     box-shadow: 0 3px 10px rgba(242, 102, 23, 0.35);
   }
   .btn-principal:hover { background: var(--laranja-forte); }
-  .btn-sec {
-    background: var(--branco);
-    color: var(--laranja-forte);
-    border: 1.5px solid var(--laranja);
-    font-weight: 700;
-    border-radius: 12px;
-    padding: 11px 18px;
-  }
-  .btn-sec:hover { background: var(--laranja-suave); }
-  .btn-principal:active, .btn-sec:active { transform: scale(0.98); }
+  .btn-principal:active { transform: scale(0.98); }
 
   .toast {
     position: fixed;
@@ -331,12 +330,12 @@
     <section>
       <h2>Itens do pedido <span class="chip" id="contador">0 itens</span></h2>
       <div id="listaProdutos" class="produtos"></div>
-      <p class="aviso">Em branco ou 0 = não pedir. Limite: 15 por item.</p>
+      <p class="aviso">Em branco ou 0 = não pedir. Limite: 15 por item. Itens novos adicionados em "Fora da lista" entram aqui automaticamente e ficam disponíveis sempre.</p>
     </section>
 
     <section>
       <h2>Fora da lista</h2>
-      <p class="vazio" id="outrosVazio">Precisa de algo que não está na lista? Adicione abaixo.</p>
+      <p class="vazio" id="outrosVazio">Precisa de algo que não está na lista? Adicione abaixo — depois de enviar, o item entra permanente na lista.</p>
       <div id="listaOutros"></div>
       <button class="btn-add" id="btnAddOutro" type="button">＋ Adicionar outro item</button>
     </section>
@@ -367,7 +366,8 @@ const WEBAPP_URL = "https://script.google.com/macros/s/AKfycby3nfAyQyIfbhvwOCOZn
 const MAX_POR_ITEM = 15;   // limite por item (lista e "fora da lista")
 // ============================================================
 
-const PRODUTOS = [
+// Lista fixa (25 produtos + gelo) — na ordem, para exibição
+const FIXOS = [
   { id: "684826543",   nome: "Água Tônica (Lata 350ml)" },
   { id: "943652278",   nome: "Cerveja Heineken (Lata 350ml)" },
   { id: "813338237",   nome: "Coca-Cola Original (Lata 350ml)" },
@@ -393,33 +393,93 @@ const PRODUTOS = [
   { id: "974393632",   nome: "Sprite Zero (600ml)" },
   { id: "1714844994",  nome: "Suco Dell Vale Pêssego (Lata 350ml)" },
   { id: "1533081317",  nome: "Suco Dell Vale Uva (Lata 350ml)" },
-  { id: "1079387516",  nome: "🧊 GELO (Pacote)", gelo: true }
+  { id: "1079387516",  nome: "🧊 GELO (Pacote)" }
 ];
-const GELO_ID = "1079387516";
 const OUTRO = "__outro__";
+const MAX_OUTROS = 20;
 
 const $ = (s) => document.querySelector(s);
 
-// ---------- monta lista de produtos com stepper ----------
-(function montar() {
+// ============================================================
+//  ITENS EXTRAS (permanentes, vindos das colunas da planilha)
+// ============================================================
+let extras = [];
+
+function chaveExtra(nome) { return "extra-" + nome.trim().toLowerCase().replace(/\s+/g, "-"); }
+function cacheKey() { return "ada_extras_v2"; }
+function salvarCache(lista) {
+  try { localStorage.setItem(cacheKey(), JSON.stringify(lista)); } catch (e) {}
+}
+function lerCache() {
+  try {
+    const v = JSON.parse(localStorage.getItem(cacheKey()));
+    return Array.isArray(v) ? v : [];
+  } catch (e) { return []; }
+}
+
+async function carregarExtras() {
+  try {
+    const r = await fetch(WEBAPP_URL, { method: "GET", redirect: "follow" });
+    const j = await r.json();
+    if (j.ok && Array.isArray(j.extras)) {
+      extras = j.extras
+        .map(n => String(n).trim())
+        .filter(n => n && !FIXOS.some(f => f.nome.toLowerCase() === n.toLowerCase()));
+    }
+  } catch (e) {
+    extras = lerCache();
+  }
+  salvarCache(extras);
+  renderLista();
+  atualizarTudo();
+}
+
+// ---------- monta a lista: extras (novos) primeiro, depois os fixos ----------
+function renderLista() {
   const cont = $("#listaProdutos");
-  PRODUTOS.forEach(p => {
+  const valoresAnteriores = {};
+  cont.querySelectorAll("input").forEach(inp => {
+    if (inp.value !== "") valoresAnteriores[inp.id] = inp.value;
+  });
+
+  cont.innerHTML = "";
+  const jaFixos = {};
+  FIXOS.forEach(f => { jaFixos[f.nome.toLowerCase()] = true; });
+  const linha = [];
+  extras.forEach(nome => {
+    if (!jaFixos[nome.toLowerCase()]) {
+      linha.push({ id: chaveExtra(nome), nome: nome, extra: true });
+    }
+  });
+  FIXOS.forEach(f => linha.push(f));
+
+  linha.forEach(item => {
     const div = document.createElement("div");
     div.className = "prod";
+    const tag = item.extra ? '<span class="nova-tag">NOVO</span>' : "";
     div.innerHTML =
-      '<span class="nome">' + esc(p.nome) + '</span>' +
+      '<span class="nome">' + esc(item.nome) + tag + '</span>' +
       '<span class="stepper">' +
         '<button type="button" class="menos" aria-label="menos">−</button>' +
-        '<input id="prod-' + p.id + '" type="number" min="0" max="15" placeholder="—" inputmode="numeric">' +
+        '<input id="' + esc(item.id) + '" type="number" min="0" max="' + MAX_POR_ITEM + '" placeholder="—" inputmode="numeric" data-extra="' + (item.extra ? esc(item.nome) : "") + '">' +
         '<button type="button" class="mais" aria-label="mais">+</button>' +
       '</span>';
     cont.appendChild(div);
   });
-})();
+
+  // restaura o que a pessoa já tinha digitado
+  cont.querySelectorAll("input").forEach(inp => {
+    if (valoresAnteriores[inp.id] !== undefined) inp.value = valoresAnteriores[inp.id];
+  });
+}
 
 function esc(s) {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 }
+
+// montagem inicial (fixos + extras do cache) e busca na planilha em seguida
+renderLista();
+carregarExtras();
 
 // ---------- steppers ----------
 document.addEventListener("click", (e) => {
@@ -433,6 +493,26 @@ document.addEventListener("click", (e) => {
   inp.value = novo === 0 ? "" : novo;
   inp.dispatchEvent(new Event("input", { bubbles: true }));
 });
+
+// trava de 15 também ao DIGITAR (não só nos botões −/+)
+document.addEventListener("input", (e) => {
+  const t = e.target;
+  if (t && t.matches && t.matches(".stepper input")) {
+    const v = t.value.trim();
+    if (v !== "") {
+      let n = Math.floor(Number(v));
+      if (isNaN(n)) {
+        t.value = "";
+      } else if (n > MAX_POR_ITEM) {
+        t.value = MAX_POR_ITEM;
+      } else if (n < 0) {
+        t.value = "";
+      }
+    }
+  }
+  atualizarTudo();
+});
+document.addEventListener("change", atualizarTudo);
 
 // ---------- campos "Outro…" do solicitante/fornecedor ----------
 $("#solicitante").addEventListener("change", toggleOutroFixo);
@@ -464,52 +544,48 @@ function addOutro(nome, qtd) {
   atualizarTudo();
 }
 $("#btnAddOutro").addEventListener("click", () => {
+  const rows = document.querySelectorAll(".outro-row");
+  if (rows.length >= MAX_OUTROS) { toast("⚠️ Máximo de " + MAX_OUTROS + " itens fora da lista por pedido", true); return; }
   addOutro();
-  const rows = $('#listaOutros').querySelectorAll(".outro-row");
-  rows[rows.length - 1].querySelector(".outro-nome").focus();
+  const novas = document.querySelectorAll(".outro-row");
+  novas[novas.length - 1].querySelector(".outro-nome").focus();
 });
 
-// trava de 15 também ao DIGITAR (não só nos botões −/+)
-document.addEventListener("input", (e) => {
-  const t = e.target;
-  if (t && t.matches && t.matches(".stepper input")) {
-    const v = t.value.trim();
-    if (v !== "") {
-      let n = Math.floor(Number(v));
-      if (isNaN(n)) {
-        t.value = "";
-      } else if (n > MAX_POR_ITEM) {
-        t.value = MAX_POR_ITEM;
-      } else if (n < 0) {
-        t.value = "";
-      }
-    }
-  }
-  atualizarTudo();
-});
-document.addEventListener("change", atualizarTudo);
-
-// ---------- data automática (hoje, dd/mm/aaaa) ----------
-function hoje() {
+// ---------- data + hora automáticas (dd/mm/aaaa hh:mm:ss) ----------
+function dataHora() {
   const d = new Date();
-  const dd = String(d.getDate()).padStart(2, "0");
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  return dd + "/" + mm + "/" + d.getFullYear();
+  const p2 = (n) => String(n).padStart(2, "0");
+  return p2(d.getDate()) + "/" + p2(d.getMonth() + 1) + "/" + d.getFullYear() +
+      " " + p2(d.getHours()) + ":" + p2(d.getMinutes()) + ":" + p2(d.getSeconds());
 }
 
 // ---------- coleta ----------
 function coletar() {
   const sol = $("#solicitante").value === OUTRO ? ($("#solicitanteOutro").value.trim() || "(outro)") : $("#solicitante").value;
   const forn = $("#fornecedor").value === OUTRO ? ($("#fornecedorOutro").value.trim() || "(outro)") : $("#fornecedor").value;
-  const dataBr = hoje();
+  const dataBr = dataHora();
+
+  // itens da lista fixa
   const itens = [];
-  for (const p of PRODUTOS) {
-    const el = document.getElementById("prod-" + p.id);
+  FIXOS.forEach(f => {
+    const el = document.getElementById(f.id);
     const num = el && el.value ? String(el.value).trim() : "";
     if (num && Number(num) > 0) {
-      itens.push({ id: p.id, nome: p.nome.replace("🧊 ", ""), qtd: Number(num), un: p.gelo ? (Number(num) === 1 ? "pacote" : "pacotes") : (Number(num) === 1 ? "fardo" : "fardos") });
+      itens.push({ id: f.id, nome: f.nome.replace("🧊 ", ""), qtd: Number(num), un: f.nome.indexOf("GELO") === 0 ? (Number(num) === 1 ? "pacote" : "pacotes") : (Number(num) === 1 ? "fardo" : "fardos") });
     }
-  }
+  });
+
+  // itens extras (permanentes, da planilha)
+  const itensExtra = [];
+  document.querySelectorAll("#listaProdutos input[data-extra]").forEach(inp => {
+    const nome = inp.dataset.extra;
+    const num = inp.value ? String(inp.value).trim() : "";
+    if (nome && num && Number(num) > 0) {
+      itensExtra.push({ nome: nome, qtd: Number(num) });
+    }
+  });
+
+  // itens avulsos digitados agora
   const outros = [];
   document.querySelectorAll(".outro-row").forEach(row => {
     const nome = row.querySelector(".outro-nome").value.trim();
@@ -518,12 +594,13 @@ function coletar() {
       outros.push({ nome: nome, qtd: Number(qtd) });
     }
   });
-  return { sol, forn, dataBr, itens, outros, obs: $("#obs").value.trim() };
+
+  return { sol, forn, dataBr, itens, itensExtra, outros, obs: $("#obs").value.trim() };
 }
 
-// ---------- contagem e limite de 15 ----------
+// ---------- contagem ----------
 function contarItens(d) {
-  return d.itens.length + d.outros.length;
+  return d.itens.length + d.itensExtra.length + d.outros.length;
 }
 
 function atualizarTudo() {
@@ -542,17 +619,16 @@ function montarMensagem(d) {
   const L = [];
   L.push("*Novo pedido - Restaurante ADA*");
   L.push("==============================");
-  L.push("\u{1F4C5} *Data do Pedido:* " + (d.dataBr || "—"));
+  L.push("\u{1F4C5} *Data do Pedido:* " + d.dataBr);
   L.push("\u{1F464} *Solicitante:* " + d.sol);
   L.push("\u{1F3EA} *Fornecedor:* " + d.forn);
   L.push("");
   L.push("\u{1F6D2} *ITENS DO PEDIDO:*");
-  if (d.itens.length) {
-    d.itens.forEach(i => L.push("  \u2022 " + i.nome + ": " + i.qtd + " " + i.un));
-  } else {
+  if (contarItens(d) === 0) {
     L.push("  — nenhum item informado —");
-  }
-  if (d.outros.length) {
+  } else {
+    d.itens.forEach(i => L.push("  \u2022 " + i.nome + ": " + i.qtd + " " + i.un));
+    d.itensExtra.forEach(i => L.push("  \u2022 " + i.nome + ": " + i.qtd + " un"));
     d.outros.forEach(o => L.push("  \u2022 " + o.nome + ": " + o.qtd + " un"));
   }
   if (d.obs) {
@@ -570,11 +646,10 @@ function validar(d) {
   if (erros.length) { toast("⚠️ Preencha: " + erros.join(", "), true); return false; }
   if (d.sol === "(outro)") { toast("⚠️ Digite o nome do solicitante", true); return false; }
   if (d.forn === "(outro)") { toast("⚠️ Digite o nome do fornecedor", true); return false; }
-  const pendentes = document.querySelectorAll(".outro-row").length - d.outros.length;
-  if (pendentes > 0) { toast("⚠️ Há itens fora da lista sem nome ou quantidade", true); return false; }
-  const n = contarItens(d);
-  if (n === 0) { toast("⚠️ Adicione pelo menos 1 item", true); return false; }
-  const excedidos = d.outros.filter(o => o.qtd > MAX_POR_ITEM).length;
+  const linhasPreenchidas = document.querySelectorAll(".outro-row").length;
+  if (linhasPreenchidas > d.outros.length) { toast("⚠️ Há itens fora da lista sem nome ou quantidade", true); return false; }
+  if (contarItens(d) === 0) { toast("⚠️ Adicione pelo menos 1 item", true); return false; }
+  const excedidos = [].concat(d.outros).filter(o => o.qtd > MAX_POR_ITEM).length;
   if (excedidos > 0) { toast("⚠️ Limite de " + MAX_POR_ITEM + " por item", true); return false; }
   return true;
 }
@@ -613,7 +688,9 @@ async function enviarForm(d) {
   for (const it of d.itens) {
     dados.append("entry." + it.id, String(it.qtd));
   }
-  d.outros.forEach((o, i) => {
+  // extras e avulsos entram pelo mesmo caminho (coluna criada/reusada pelo script)
+  const todosExtra = d.itensExtra.concat(d.outros);
+  todosExtra.forEach((o, i) => {
     dados.append("outroNome" + (i + 1), o.nome);
     dados.append("outroQtd" + (i + 1), String(o.qtd));
   });
@@ -675,15 +752,12 @@ $("#btnEnviar").addEventListener("click", async () => {
   toast(parte + "\n" + parte2, !copiado || !envio.ok);
   if (envio.ok) {
     limparItens();
-    atualizarTudo();
+    carregarExtras();   // itens novos acabaram de virar colunas permanentes
   }
 });
 
 function limparItens() {
-  for (const p of PRODUTOS) {
-    const el = document.getElementById("prod-" + p.id);
-    if (el) el.value = "";
-  }
+  document.querySelectorAll("#listaProdutos input").forEach(el => el.value = "");
   document.querySelectorAll(".outro-row").forEach(r => r.remove());
   $("#obs").value = "";
 }
