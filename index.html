@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Novo pedido - Restaurante ADA</title>
+<title>Pedido de Bebidas</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;800;900&display=swap" rel="stylesheet">
@@ -292,8 +292,8 @@
 
 <header class="topo">
   <div>
-    <h1>Novo pedido — Restaurante ADA</h1>
-    <p class="sub">Preencha os itens, envie, e a mensagem pronta vai direto para a área de transferência — é só colar no WhatsApp.</p>
+    <h1>Pedido de Bebidas</h1>
+    <p class="sub">Preencha os itens e envie — a mensagem pronta vai direto para a área de transferência (é só colar no WhatsApp) e o pedido vai direto pra planilha.</p>
   </div>
 </header>
 
@@ -314,18 +314,16 @@
           <input id="solicitanteOutro" type="text" placeholder="Digite o nome" hidden style="margin-top:8px">
         </div>
         <div>
-          <label for="data">Data do pedido *</label>
-          <input id="data" type="date" required>
+          <label for="fornecedor">Fornecedor *</label>
+          <select id="fornecedor" required>
+            <option value="">— escolha —</option>
+            <option>Coca-Cola</option>
+            <option>Adega Dom Pedro 25 de Março</option>
+            <option value="__outro__">Outro…</option>
+          </select>
+          <input id="fornecedorOutro" type="text" placeholder="Digite o fornecedor" hidden style="margin-top:8px">
         </div>
       </div>
-      <label for="fornecedor">Fornecedor *</label>
-      <select id="fornecedor" required>
-        <option value="">— escolha —</option>
-        <option>Coca-Cola</option>
-        <option>Adega Dom Pedro 25 de Março</option>
-        <option value="__outro__">Outro…</option>
-      </select>
-      <input id="fornecedorOutro" type="text" placeholder="Digite o fornecedor" hidden style="margin-top:8px">
       <label for="obs">Observações gerais</label>
       <textarea id="obs" placeholder="Opcional"></textarea>
     </section>
@@ -352,8 +350,6 @@
 
 <div class="acoes">
   <button class="btn-principal" id="btnEnviar" type="button">Enviar pedido</button>
-  <button class="btn-sec" id="btnCopiar" type="button">Só copiar</button>
-  <button class="btn-sec" id="btnZap" type="button">Abrir WhatsApp</button>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -366,7 +362,6 @@
 // ============================================================
 //  CONFIGURAÇÃO RÁPIDA
 // ============================================================
-const WHATSAPP_DESTINO = "5511942271174";   // 55 + DDD + número (chat que abre no WhatsApp)
 // URL do Web App do Apps Script (grava na planilha)
 const WEBAPP_URL = "https://script.google.com/macros/s/AKfycby3nfAyQyIfbhvwOCOZnXywHW1x3-yoQ2oBnlbJlycryD2iHgyLNFDdYfZJWcb6YhNAWQ/exec";
 const MAX_POR_ITEM = 15;   // limite por item (lista e "fora da lista")
@@ -474,16 +469,39 @@ $("#btnAddOutro").addEventListener("click", () => {
   rows[rows.length - 1].querySelector(".outro-nome").focus();
 });
 
-$("#data").valueAsDate = new Date();
-document.addEventListener("input", atualizarTudo);
+// trava de 15 também ao DIGITAR (não só nos botões −/+)
+document.addEventListener("input", (e) => {
+  const t = e.target;
+  if (t && t.matches && t.matches(".stepper input")) {
+    const v = t.value.trim();
+    if (v !== "") {
+      let n = Math.floor(Number(v));
+      if (isNaN(n)) {
+        t.value = "";
+      } else if (n > MAX_POR_ITEM) {
+        t.value = MAX_POR_ITEM;
+      } else if (n < 0) {
+        t.value = "";
+      }
+    }
+  }
+  atualizarTudo();
+});
 document.addEventListener("change", atualizarTudo);
+
+// ---------- data automática (hoje, dd/mm/aaaa) ----------
+function hoje() {
+  const d = new Date();
+  const dd = String(d.getDate()).padStart(2, "0");
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  return dd + "/" + mm + "/" + d.getFullYear();
+}
 
 // ---------- coleta ----------
 function coletar() {
   const sol = $("#solicitante").value === OUTRO ? ($("#solicitanteOutro").value.trim() || "(outro)") : $("#solicitante").value;
   const forn = $("#fornecedor").value === OUTRO ? ($("#fornecedorOutro").value.trim() || "(outro)") : $("#fornecedor").value;
-  const d = $("#data").value;
-  const dataBr = d ? d.split("-").reverse().join("/") : "";
+  const dataBr = hoje();
   const itens = [];
   for (const p of PRODUTOS) {
     const el = document.getElementById("prod-" + p.id);
@@ -548,7 +566,6 @@ function montarMensagem(d) {
 function validar(d) {
   const erros = [];
   if (!$("#solicitante").value) erros.push("Solicitante");
-  if (!$("#data").value) erros.push("Data do Pedido");
   if (!$("#fornecedor").value) erros.push("Fornecedor");
   if (erros.length) { toast("⚠️ Preencha: " + erros.join(", "), true); return false; }
   if (d.sol === "(outro)") { toast("⚠️ Digite o nome do solicitante", true); return false; }
@@ -670,22 +687,6 @@ function limparItens() {
   document.querySelectorAll(".outro-row").forEach(r => r.remove());
   $("#obs").value = "";
 }
-
-// ---------- botão SÓ COPIAR ---
-$("#btnCopiar").addEventListener("click", async () => {
-  const d = coletar();
-  if (!validar(d)) return;
-  const ok = await copiar(montarMensagem(d));
-  toast(ok ? "📋 Mensagem copiada!" : "⚠️ Não consegui copiar — use a prévia", !ok);
-});
-
-// ---------- botão ABRIR WHATSAPP ---
-$("#btnZap").addEventListener("click", () => {
-  const d = coletar();
-  if (!validar(d)) return;
-  const url = "https://wa.me/" + WHATSAPP_DESTINO + "?text=" + encodeURIComponent(montarMensagem(d));
-  window.open(url, "_blank");
-});
 
 atualizarTudo();
 </script>

@@ -1,19 +1,18 @@
 // ==============================================================
-//  WEB APP — recebe os pedidos do formulário local/página e
-//  grava automaticamente na aba de respostas da planilha.
-//  Ao gravar, Status NF já entra como "Aguardando NF".
+//  WEB APP — recebe os pedidos do site e grava na planilha.
+//  • Fornecedor, carimbo, data e Status NF ("Aguardando NF") automáticos
+//  • Itens "fora da lista" viram colunas com o NOME DIGITADO,
+//    inseridas a partir da coluna D (empurrando o resto pra frente)
+//  • Colunas localizadas pelo CABEÇALHO — à prova de deslocamentos
 //
-//  ⚡ ATUALIZAÇÃO: cole ESTA versão no arquivo gravarPedido.gs
-//     (substitua tudo) e depois:
-//     Implantar → Gerenciar implantações → ✏️ (caneta) →
-//     Versão: "Nova versão" → Implantar
-//     (A URL /exec permanece a mesma — não precisa mexer no site.)
+//  ⚡ ATUALIZAÇÃO: cole ESTA versão em gravarPedido.gs (substitua tudo),
+//     salve e: Implantar → Gerenciar implantações → ✏️ →
+//     Versão: "Nova versão" → Implantar (a URL /exec continua a mesma)
 // ==============================================================
 
-// Nome EXATO da aba onde as respostas do formulário caem
-var ABA_RESPOSTAS = "Respostas ao formul\u00e1rio 1";
+var ABA_RESPOSTAS = "Respostas ao formulário 1";
 
-// Ordem dos produtos (fardos) = ordem das colunas na planilha
+// Entry IDs dos produtos da LISTA, NA ORDEM DAS COLUNAS da planilha
 var PRODUTOS = [
   "684826543",   // Água Tônica (Lata 350ml)
   "943652278",   // Cerveja Heineken (Lata 350ml)
@@ -42,15 +41,11 @@ var PRODUTOS = [
   "1533081317"   // Suco Dell Vale Uva (Lata 350ml)
 ];
 var GELO = "1079387516";
+var GELO_HEADER = " [GELO (Pacote)]";
+const COLUNA_INICIO_NOVOS = 4;   // itens fora da lista entram a partir da coluna D
 
-/** GET e POST dos dois funcionam (o site usa GET com query na URL). */
-function doGet(e) {
-  return processar(e);
-}
-
-function doPost(e) {
-  return processar(e);
-}
+function doGet(e) { return processar(e); }
+function doPost(e) { return processar(e); }
 
 function processar(e) {
   try {
@@ -58,62 +53,77 @@ function processar(e) {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
     var sh = ss.getSheetByName(ABA_RESPOSTAS) || ss.getSheets()[0];
 
-    // Detecta as colunas pelos cabeçalhos (à prova de mudanças na planilha)
-    var ultimaCol = Math.max(sh.getLastColumn(), 1);
-    var headers = sh.getRange(1, 1, 1, ultimaCol).getValues()[0];
-    function colunaDe(nome, padrao) {
-      var i = headers.indexOf(nome);
-      return i >= 0 ? i : (padrao - 1); // índice 0-based
+    var headers = lerHeaders(sh);
+
+    // Memoriza o NOME das colunas fixas (produtos/gelo) na posição atual,
+    // para reencontrá-las depois que as novas colunas empurrarem tudo.
+    var nomesProdutos = [];
+    for (var j = 0; j < PRODUTOS.length; j++) {
+      nomesProdutos.push(String(headers[COLUNA_INICIO_NOVOS - 1 + j] || ""));
     }
+    var geloHeader = String(headers[COLUNA_INICIO_NOVOS - 1 + PRODUTOS.length] || "");
 
-    var tam = Math.max(ultimaCol, 34);
-    var row = [];
-    for (var i = 0; i < tam; i++) row.push("");
-
-    row[colunaDe("Carimbo de data/hora", 1)] = new Date();              // carimbo
-    row[colunaDe("Solicitante", 2)] = p["entry.2097075382"] || "";      // solicitante
-    row[colunaDe("Data do Pedido", 3)] = p["entry.2005192686"] || "";   // data
-    for (var j = 0; j < PRODUTOS.length; j++) {                         // 25 productos (cols 4-28)
-      var idx = colunaDe(headers[3 + j], 4 + j); // na ordem original
-      var v = p["entry." + PRODUTOS[j]];
-      if (idx === 3 + j && v) row[idx] = Number(v);
-    }
-    row[colunaDe("Observa\u00e7\u00f5es Gerais:", 29)] = p["entry.2118286110"] || "";
-    var gelo = p["entry." + GELO];
-    if (gelo) row[colunaDe(" [GELO (Pacote)]", 30)] = Number(gelo);
-    row[colunaDe("Coluna 30", 31)] = "";                                // em branco
-    row[colunaDe("STATUS NF", 33)] = "Aguardando NF";                   // ⭐ automático
-    // VALOR TOTAL fica em branco de propósito
-
-    // Itens "Fora da lista": cada item vira uma coluna com o NOME digitado,
-    // no fim da planilha; se o pedido repetir o item, reusa a mesma coluna.
-    // A célula recebe a quantidade (número).
-    var mapaOutros = {};   // nome -> qtd (agrupa duplicados somando)
+    // ---------------------------------------------------------
+    // 1) Itens fora da lista: agrupa (soma duplicados) e cria as
+    //    colunas que ainda não existem, a partir da coluna D.
+    // ---------------------------------------------------------
+    var mapaOutros = {};
     var ordemOutros = [];
     for (var k = 1; k <= 20; k++) {
-      var nomeO = (p["outroNome" + k] || "").trim();
+      var nomeO = String(p["outroNome" + k] || "").trim();
       var qtdO = Number(p["outroQtd" + k]);
       if (!nomeO || !(qtdO > 0)) continue;
       var chave = nomeO.toLowerCase();
-      if (mapaOutros[chave] !== undefined) {
-        mapaOutros[chave] += qtdO;
-      } else {
-        mapaOutros[chave] = qtdO;
+      if (mapaOutros[chave] === undefined) {
+        mapaOutros[chave] = 0;
         ordemOutros.push({ nome: nomeO, chave: chave });
       }
+      mapaOutros[chave] += qtdO;
     }
+    var novasColunas = 0;
     ordemOutros.forEach(function (o) {
-      var idx = -1;
-      for (var i = 0; i < headers.length; i++) {
-        if (String(headers[i]).trim().toLowerCase() === o.chave) { idx = i; break; }
-      }
+      var idx = indiceDe(headers, o.chave);
       if (idx < 0) {
-        idx = headers.length;                          // coluna nova no fim
-        sh.getRange(1, idx + 1).setValue(o.nome);      // cabeçalho = nome digitado
-        headers.push(o.nome);
+        var pos = COLUNA_INICIO_NOVOS + novasColunas;   // D, depois E, depois F…
+        sh.insertColumns(pos, 1);                        // empurra o resto pra frente
+        sh.getRange(1, pos).setValue(o.nome);            // cabeçalho = nome digitado
+        headers.splice(pos - 1, 0, o.nome);
+        novasColunas++;
       }
-      while (row.length <= idx) row.push("");
-      row[idx] = mapaOutros[o.chave];
+    });
+
+    // ---------------------------------------------------------
+    // 2) Monta a linha — procurando cada coluna pelo CABEÇALHO
+    //    (funciona com qualquer quantidade de colunas extras)
+    // ---------------------------------------------------------
+    var headers = lerHeaders(sh); // relê após as inserções
+
+    var row = [];
+    for (var i = 0; i < Math.max(sh.getLastColumn(), 1); i++) row.push("");
+
+    row[indiceDe(headers, "Carimbo de data/hora")] = new Date();
+    row[indiceDe(headers, "Solicitante")] = p["entry.2097075382"] || "";
+    row[indiceDe(headers, "Data do Pedido")] = p["entry.2005192686"] || "";
+    row[indiceDe(headers, "Pedido feito para qual fornecedor?")] = p["entry.685256455"] || "—";
+
+    // produtos da lista (pelo nome capturado antes das inserções)
+    for (var j = 0; j < PRODUTOS.length; j++) {
+      var idxP = indiceDe(headers, nomesProdutos[j]);
+      var v = p["entry." + PRODUTOS[j]];
+      if (idxP >= 0 && v) row[idxP] = Number(v);
+    }
+
+    var idxG = indiceDe(headers, geloHeader || GELO_HEADER);
+    var gelo = p["entry." + GELO];
+    if (idxG >= 0 && gelo) row[idxG] = Number(gelo);
+
+    row[indiceDe(headers, "Observações Gerais:")] = p["entry.2118286110"] || "";
+    row[indiceDe(headers, "STATUS NF")] = "Aguardando NF";   // ⭐ automático
+
+    // itens fora da lista (colunas garantidas acima)
+    ordemOutros.forEach(function (o) {
+      var idxO = indiceDe(headers, o.chave);
+      if (idxO >= 0) row[idxO] = mapaOutros[o.chave];
     });
 
     sh.appendRow(row);
@@ -122,17 +132,27 @@ function processar(e) {
       ok: true,
       linha: sh.getLastRow(),
       aba: sh.getName(),
-      colSTATUS_NF: colunaDe("STATUS NF", 33) + 1,
-      colunas_detectadas: {
-        carimbo: colunaDe("Carimbo de data/hora", 1) + 1,
-        solicitante: colunaDe("Solicitante", 2) + 1,
-        data: colunaDe("Data do Pedido", 3) + 1,
-        gelo: colunaDe(" [GELO (Pacote)]", 30) + 1
-      }
+      colunas_novas: novasColunas
     });
   } catch (erro) {
     return resposta({ ok: false, erro: String(erro) });
   }
+}
+
+// ---------- utilidades ----------
+
+function lerHeaders(sh) {
+  var n = Math.max(sh.getLastColumn(), 1);
+  return sh.getRange(1, 1, 1, n).getValues()[0];
+}
+
+/** Índice (0-based) da coluna cujo cabeçalho bate (ignora espaços e maiúsculas). */
+function indiceDe(headers, nomeOuChave) {
+  var alvo = String(nomeOuChave).trim().toLowerCase();
+  for (var i = 0; i < headers.length; i++) {
+    if (String(headers[i]).trim().toLowerCase() === alvo) return i;
+  }
+  return -1;
 }
 
 /**
@@ -141,10 +161,9 @@ function processar(e) {
 function teste() {
   var falso = { parameter: {
     "entry.2097075382": "Teste",
-    "entry.2005192686": Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "dd/MM/yyyy"),
     "entry.685256455": "Coca-Cola",
     "entry.1079387516": "1",
-    "entry.2118286110": "TESTE AUTOMATICO \u2014 pode apagar esta linha",
+    "entry.2118286110": "TESTE AUTOMATICO — pode apagar esta linha",
     "outroNome1": "Salgadinho teste",
     "outroQtd1": "3"
   } };
